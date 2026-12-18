@@ -8,6 +8,7 @@ import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, 
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
 import { SidebarWorkingStep, workingThreadId } from "./SidebarWorkingStep";
+import { openTabId } from "./thread-tabs";
 import { openBotRow, openTaskRow } from "@/state/thread-navigation";
 import { openRoomRow } from "@/lib/last-room-thread";
 
@@ -471,19 +472,20 @@ export function BotThreadList({ bot, selected, drafting, query, pendingQueued, r
   const draggingFolder = useRef<string | null>(null);
   const [showAll, setShowAll] = useSidebarShowAllThreads(bot.id);
   const [permissionRefresh, setPermissionRefresh] = useState<{ threadId: string; kind: "local-auto" } | null>(null);
-  const currentProjectId = tasks.find((task) => task.threadId === bot.threadId)?.projectId;
-  useOpenCurrentFolder(bot.id, selected ? bot.threadId : null, currentProjectId, reveal, preserveFolder);
+  const activeThreadId = openTabId(bot);
+  const currentProjectId = tasks.find((task) => task.threadId === activeThreadId)?.projectId;
+  useOpenCurrentFolder(bot.id, selected ? activeThreadId : null, currentProjectId, reveal, preserveFolder);
   useSnoozeExpiry(tasks);
   const bulk = useBulkSelect();
-  const { own: ownTasks, helpers } = bulk.active ? { own: tasks, helpers: [] } : partitionHelperThreads(tasks, bot.threadId, query, projects, bot.mainThreadId);
-  const aside = archivedAside(ownTasks, bot.threadId, bot.mainThreadId, query, bulk.active), listedTasks = ownTasks.filter((task) => !aside.away(task)), visibleTasks = orderedThreadList(visibleSidebarThreads(listedTasks, bot.threadId, query, projects, showAll || bulk.active, routineRuns, bot.mainThreadId)), mainTask = visibleTasks.find((task) => task.threadId === bot.mainThreadId);
+  const { own: ownTasks, helpers } = bulk.active ? { own: tasks, helpers: [] } : partitionHelperThreads(tasks, activeThreadId, query, projects, bot.mainThreadId);
+  const aside = archivedAside(ownTasks, activeThreadId, bot.mainThreadId, query, bulk.active), listedTasks = ownTasks.filter((task) => !aside.away(task)), visibleTasks = orderedThreadList(visibleSidebarThreads(listedTasks, activeThreadId, query, projects, showAll || bulk.active, routineRuns, bot.mainThreadId)), mainTask = visibleTasks.find((task) => task.threadId === bot.mainThreadId);
   const visibleProjectIndex = (projectId: string) => visibleTasks.findIndex((task) => task !== mainTask && task.projectId === projectId);
   const folderRank = (projectId: string) => {
     const index = visibleProjectIndex(projectId);
     return index < 0 ? Number.POSITIVE_INFINITY : index;
   };
   const orderedProjects = query ? projects : [...projects].sort((a, b) => folderRank(a.id) - folderRank(b.id) || projects.indexOf(a) - projects.indexOf(b));
-  useRevealedThreadRow(reveal, selected ? bot.threadId : null);
+  useRevealedThreadRow(reveal, selected ? activeThreadId : null);
   const latest = useRef(bot); latest.current = bot;
   const botId = bot.id;
   const actions = useMemo(() => ({
@@ -503,12 +505,12 @@ export function BotThreadList({ bot, selected, drafting, query, pendingQueued, r
   const threadDrag = useSidebarThreadDrag({ tasks, folderIds: projects.map((project) => project.id), onMove: actions.onMove });
   const renderThread = (task: (typeof tasks)[number]) => {
     const thread = currentTaskBot(bot, task.threadId);
-    return <SidebarConversationRow key={task.threadId} bot={bot} instances={instances} generation={transcriptGeneration?.[task.threadId] ?? 0} task={{ ...task, busy: thread.busy, activity: thread.activity, waitingForTeammates: thread.waitingForTeammates }} ownerId={bot.id} current={selected && !drafting && task.threadId === bot.threadId} main={task.threadId === bot.mainThreadId} folders={projects}
+    return <SidebarConversationRow key={task.threadId} bot={bot} instances={instances} generation={transcriptGeneration?.[task.threadId] ?? 0} task={{ ...task, busy: thread.busy, activity: thread.activity, waitingForTeammates: thread.waitingForTeammates }} ownerId={bot.id} current={selected && !drafting && task.threadId === activeThreadId} main={task.threadId === bot.mainThreadId} folders={projects}
       activityLabel={task.threadId === bot.threadId ? activityLabel : undefined} now={stampClock(threadRecency(task), now)} locale={locale} {...actions}
       selectMode={bulk.active} checked={selection.has(task.threadId)} onToggleSelect={bulk.toggle} draggable={!bulk.active && projects.length > 0 && task.threadId !== bot.mainThreadId} />;
   };
   const ungroupedTasks = listedTasks.filter((task) => !projects.some((project) => project.id === task.projectId));
-  const ungrouped = visibleSidebarThreads(ungroupedTasks, bot.threadId, query, [], showAll || bulk.active, routineRuns, bot.mainThreadId, ungroupedTasks.length > 10 ? 10 : 6)
+  const ungrouped = visibleSidebarThreads(ungroupedTasks, activeThreadId, query, [], showAll || bulk.active, routineRuns, bot.mainThreadId, ungroupedTasks.length > 10 ? 10 : 6)
     .filter((task) => task !== mainTask);
   const shownRows = [...(mainTask ? [mainTask] : []), ...orderedProjects.filter((project) => query || bulk.active || !isCollapsed(project.id)).flatMap((project) => visibleTasks.filter((task) => task !== mainTask && task.projectId === project.id)), ...ungrouped]
     .map((task) => { const thread = currentTaskBot(bot, task.threadId); return { ...task, busy: thread.busy, activity: thread.activity }; });
@@ -609,10 +611,10 @@ export function BotThreadList({ bot, selected, drafting, query, pendingQueued, r
       <span role="status" className="sr-only">{reorderStatus}</span>
       {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{readError}</p>}
       <span role="status" className="sr-only">{readStatus}</span>
-      <UngroupedThreadList key={String(showAll)} botId={bot.id} tasks={ungrouped} activeId={selected && !drafting ? bot.threadId : undefined} heading={projects.length > 0} expanded={showAll || bulk.active || Boolean(query.trim())} renderThread={renderThread} />{threadDrag.slot}
+      <UngroupedThreadList key={String(showAll)} botId={bot.id} tasks={ungrouped} activeId={selected && !drafting ? activeThreadId : undefined} heading={projects.length > 0} expanded={showAll || bulk.active || Boolean(query.trim())} renderThread={renderThread} />{threadDrag.slot}
       <HelperThreadGroup tasks={orderedThreadList(helpers)} renderThread={renderThread} /><ArchivedThreadGroup tasks={aside.archived} renderThread={renderThread} />
       <ThreadListFooter bulk={bulk} rows={shownRows} selected={selection} total={listedTasks.length} canShowAll={!query && !showAll && listedTasks.length > visibleTasks.length} canSelect={tasks.length > 1}
-        onShowAll={() => setShowAll(true)} onShowFewer={showAll && !query && !bulk.active && visibleSidebarThreads(listedTasks, bot.threadId, query, projects, false, routineRuns, bot.mainThreadId).length < listedTasks.length ? () => setShowAll(false) : undefined} freshConversation onDelete={(threadIds) => deleteThreadsInBulk({ botId: bot.id }, threadIds, dispatch)}
+        onShowAll={() => setShowAll(true)} onShowFewer={showAll && !query && !bulk.active && visibleSidebarThreads(listedTasks, activeThreadId, query, projects, false, routineRuns, bot.mainThreadId).length < listedTasks.length ? () => setShowAll(false) : undefined} freshConversation onDelete={(threadIds) => deleteThreadsInBulk({ botId: bot.id }, threadIds, dispatch)}
         onRetitle={(threadIds) => retitleThreadsInBulk(bot.id, threadIds)} onArchive={(threadIds) => threadIds.forEach((threadId) => dispatch({ type: "updateTask", botId: bot.id, threadId, patch: { archivedAt: Date.now() } }))} />
       <LocalComputerAutoWarning
         open={permissionRefresh?.kind === "local-auto"}

@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initialState, type Bot, type Message } from "@/state/store";
+import { initialState, reducer, type Action, type AppState, type Bot, type Message } from "@/state/store";
 import { forgetSidebarCollapsedFoldersForTests, forgetSidebarShowAllForTests } from "@/lib/sidebar-preferences";
 
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
@@ -62,4 +62,37 @@ describe("a click on a waiting thread's row in the sidebar", () => {
   it("opens a thread that is not waiting as before", async () => {
     expect(await clickRow(makeBot("report"), "main")).toEqual([{ type: "switchTask", botId: "maus", threadId: "main" }]);
   });
+});
+
+it("highlights the pending destination, keeps it across background updates and restores the loaded row on failure", async () => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  let state: AppState = { ...initialState, bots: [makeBot("main")], selectedId: "maus", activeView: "chat" };
+  const dispatch = (action: Action) => { state = reducer(state, action); };
+  const check = async (expected: string) => {
+    await act(async () => root.render(createElement(BotThreadList, botRowProps(state, dispatch, state.bots[0]!, {
+      density: "comfortable", query: "", onMenu: vi.fn(),
+    }))));
+    const current = host.querySelectorAll('[data-sidebar-thread-row][aria-current="page"]');
+    expect(Array.from(current, row => row.getAttribute("data-sidebar-thread-row"))).toEqual([expected]);
+  };
+  await check("main");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-sidebar-thread-row="report"]')!.click());
+  await check("report");
+  dispatch({ type: "botPatched", bot: makeBot("main") });
+  await check("report");
+  dispatch({ type: "taskSwitched", bot: makeBot("report", [question]) });
+  await check("report");
+  dispatch({ type: "botPatched", bot: makeBot("main") });
+  await check("report");
+  dispatch({ type: "switchTask", botId: "maus", threadId: "main" });
+  await check("main");
+  dispatch({ type: "switchTaskFailed", botId: "maus", threadId: "main" });
+  await check("report");
+});
+
+it("supersedes a pending switch when clicking back to the still loaded thread", async () => {
+  const actions = await clickRow({ ...makeBot("main"), switchingTo: "report" }, "main");
+  expect(actions).toContainEqual({ type: "switchTask", botId: "maus", threadId: "main" });
 });

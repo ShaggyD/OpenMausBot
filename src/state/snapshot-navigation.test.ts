@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreProvider, useStore, type Action, type AppState, type Bot, type Group, type Message } from "./store";
+import { openTaskRow } from "./thread-navigation";
 import { newChatThreadId } from "./new-chat";
 
 class FixtureEventSource {
@@ -138,6 +139,22 @@ describe("navigation while a reconnect snapshot is in flight", () => {
     flushSync(() => dispatch({ type: "send", botId: "bot", text: "Next", sendId: "next" }));
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]).toMatchObject({ threadId: target, text: "Next" });
+  });
+
+  it("ignores the late reply after clicking back to the loaded row", async () => {
+    const late = deferred();
+    let lateRequested = false;
+    switchResponse = { ...late, get promise() { lateRequested = true; return late.promise; } };
+    flushSync(() => openTaskRow(dispatch, shown(), "b"));
+    await vi.waitFor(() => expect(lateRequested).toBe(true));
+    switchResponse = undefined;
+    flushSync(() => openTaskRow(dispatch, shown(), "a"));
+    await vi.waitFor(() => expect(shown().messages[0]?.id).toBe("fresh-a"));
+    const response = json({ bot: bot("b", "late-b") });
+    late.resolve(response);
+    await vi.waitFor(() => expect(response.bodyUsed).toBe(true));
+    expect(shown().threadId).toBe("a");
+    expect(shown().messages[0]?.id).toBe("fresh-a");
   });
 
   it("keeps a pending switch until its own response arrives", async () => {
