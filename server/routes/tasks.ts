@@ -65,7 +65,8 @@ export interface TaskRouteDeps {
   broadcast(payload: Record<string, unknown>): void;
   notificationListed: NotificationListed;
   publicBot(bot: BotRecord): WireBot;
-  wireBot(bot: BotRecord): WireBot;
+  wireBot(bot: BotRecord, onlyThreadId?: string): WireBot;
+  allowPartialTasks(auth: RequestAuth): boolean;
   wireTask(task: TaskRecord, botModel: ModelSelection): WireTask;
   pageSize(raw: string | null): number | null | undefined;
   messagePage(threadId: string, limit: number | undefined): MessagePage;
@@ -309,13 +310,14 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       sawThread(m[2]);
       // "seen=0": the page showed it by itself at launch; what waits there for the person stays unseen until they open it.
       if (url.searchParams.get("seen") !== "0") { deps.threadRead?.(auth, m[2]); readThreadNotifications(m[2], broadcast, notificationListed(auth)); }
-      const wiredSwitch = wireBot(switched);
+      const partial = req.headers.prefer === "omb-tasks=selected" && deps.allowPartialTasks(auth);
+      const wiredSwitch = wireBot(switched, partial ? switched.threadId : undefined);
       const switchedSettings = { ...wiredSwitch, tasks: wiredSwitch.tasks ?? [] };
       // "0": settings only; a positive page: that tail; omitted: the whole thread (search hits can be older than a page).
       const responseBot = requestedMessages === "0"
         ? switchedSettings
         : { ...switchedSettings, ...messagePage(switched.threadId, switchLimit) };
-      return json(res, 200, { bot: responseBot });
+      return json(res, 200, { bot: responseBot, ...(partial ? { tasksPartial: true } : {}) });
     }
     if (m && method === "PATCH") {
       const body = await readBody(req);
