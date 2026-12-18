@@ -3,7 +3,8 @@ import { isPlaceId } from "../../shared/place-ids";
 import { meteredConnection } from "@/lib/connection";
 import { api } from "./api";
 import { createThreadPrefetch, type PrefetchedPage } from "./thread-prefetch";
-import { SWITCH_MESSAGE_COUNT, type AppState, type Bot } from "./store";
+import type { AppState, Bot } from "./store";
+import { recentPage, SWITCH_TAIL, type RecentThread } from "./recent-threads";
 
 let readPageState: (() => AppState | null) | null = null;
 
@@ -33,7 +34,7 @@ export function mayReadAhead(state: AppState | null, ownerId: string, threadId: 
 }
 
 export const threadPrefetch = createThreadPrefetch({
-  read: (threadId, signal) => api<PrefetchedPage>(`/api/threads/${encodeURIComponent(threadId)}/messages?limit=${SWITCH_MESSAGE_COUNT}`, { background: true, signal }),
+  read: (threadId, signal) => api<PrefetchedPage>(`/api/threads/${encodeURIComponent(threadId)}/messages?limit=${SWITCH_TAIL}`, { background: true, signal }),
   allowed: (ownerId, threadId) => mayReadAhead(readPageState?.() ?? null, ownerId, threadId),
   now: () => Date.now(),
   later: (run, ms) => {
@@ -58,9 +59,10 @@ export function readAheadIntent(ownerId: string, threadId: string) {
  * The chat to draw while a switch to another conversation is answered: the conversation itself from its page read
  * ahead, if there is one, so the switch paints at once; the live answer then lands on the same rows.
  */
-export function usePrefetchedSwitch(bot: Bot | undefined): Bot | undefined {
+export function usePrefetchedSwitch(bot: Bot | undefined, recent?: RecentThread[]): Bot | undefined {
   const target = bot?.switchingTo !== undefined && bot.switchingTo !== bot.threadId ? bot.switchingTo : null;
-  const page = useSyncExternalStore(threadPrefetch.subscribe, () => (target ? threadPrefetch.peek(target) : undefined), () => undefined);
+  const prefetched = useSyncExternalStore(threadPrefetch.subscribe, () => (target ? threadPrefetch.peek(target) : undefined), () => undefined);
+  const page = (bot && target ? recentPage(recent, bot, target) : undefined) ?? prefetched;
   useEffect(() => (target ? threadPrefetch.want(target) : undefined), [target]);
   return useMemo(() => (bot && target && page
     ? { ...bot, threadId: target, messages: page.messages, hasMore: Boolean(page.hasMore), activeLeafId: page.activeLeafId ?? null,

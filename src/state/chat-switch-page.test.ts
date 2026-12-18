@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initialState, StoreProvider, useStore, type Action, type AppState, type Bot, type Message } from "./store";
+import { usePrefetchedSwitch } from "./use-thread-prefetch";
 import { openBotRow } from "./thread-navigation";
 
 const profile: Bot = {
@@ -24,8 +25,10 @@ let host: HTMLDivElement;
 let dispatch: Dispatch<Action>;
 let state: AppState;
 let requests: ReturnType<typeof vi.fn<typeof fetch>>;
+let drawn: Bot | undefined;
 function Probe() {
   ({ state, dispatch } = useStore());
+  drawn = usePrefetchedSwitch(state.bots[0], state.recentThreads);
   return null;
 }
 
@@ -46,9 +49,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("asks for the newest 80 messages when switching to a bot's chat", async () => {
+it("asks for the newest 24 messages when switching to a bot's chat", async () => {
   flushSync(() => dispatch({ type: "switchTask", botId: "B", threadId: "B-other" }));
-  await vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks/B-other?messages=80", expect.objectContaining({ method: "POST" })));
+  await vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks/B-other?messages=24", expect.objectContaining({ method: "POST" })));
 });
 
 it("still asks for the whole chat when a jump needs it", async () => {
@@ -125,4 +128,56 @@ it("loads the whole chat before choosing a wait when the newest page lacks the s
   flushSync(() => openBotRow(dispatch, state.bots[0]!, false, false));
   await vi.waitFor(() => expect(requests.mock.calls.map(([path]) => path)).toContain("/api/bots/B/tasks/B-other"));
   await vi.waitFor(() => expect(state.focusMessage).toMatchObject({ threadId: "B-other", messageId: "branch-question" }));
+});
+
+const switched = (threadId: string, text: string) => flushSync(() => dispatch({ type: "taskSwitched", bot: {
+  ...profile, threadId, messages: [{ id: text.slice(0, 4), at: 3, role: "bot", kind: "text", text }],
+} }));
+const back = () => flushSync(() => dispatch({ type: "switchTask", botId: profile.id, threadId: profile.threadId }));
+
+it("previews a recently opened thread without replacing the live transcript until the reply arrives", async () => {
+  switched("B-old", "previous");
+  switched("B-other", "current");
+  back();
+  expect(drawn?.messages[0]?.text).toBe("previous");
+  expect(state.bots[0]?.threadId).toBe("B-other");
+  await vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks/B-old?messages=24", expect.anything()));
+  switched("B-old", "fresh");
+  expect(drawn?.messages[0]?.text).toBe("fresh");
+});
+
+it("forgets a preview on a background change or disconnect", () => {
+  for (const action of [{ type: "messagePatched", threadId: "B-old", message: destinationQuestion }, { type: "connected", value: false }] as const) {
+    switched("B-old", "previous");
+    switched("B-other", "current");
+    flushSync(() => dispatch(action));
+    back();
+    expect(drawn?.messages[0]?.text).toBe("current");
+  }
+});
+
+it("does not retain an oversized page", () => {
+  switched("B-old", "x".repeat(600_000));
+  switched("B-other", "current");
+  back();
+  expect(drawn?.messages[0]?.text).toBe("current");
+});
+
+it("bounds retained history by count, age, task membership and owner", async () => {
+  const { rememberThread, recentPage } = await import("./recent-threads");
+  const tasks = Array.from({ length: 15 }, (_, i) => ({ threadId: `t${i}`, createdAt: i, title: `Task ${i}` }));
+  const owner = (i: number): Bot => ({ ...profile, threadId: tasks[i]!.threadId, tasks,
+    messages: Array.from({ length: 40 }, (_, n) => ({ id: `m${n}`, role: "bot", kind: "text", at: n, text: "Test" })) });
+  let pages: ReturnType<typeof rememberThread> = [];
+  for (let i = 0; i < 14; i++) pages = rememberThread(pages, owner(i), owner(i + 1));
+  expect(pages).toHaveLength(12);
+  expect(recentPage(pages, owner(14), "t0")).toBeUndefined();
+  const last = recentPage(pages, owner(14), "t13");
+  expect(last?.messages).toHaveLength(24);
+  expect(last?.messages[0]?.id).toBe("m16");
+  expect(last?.hasMore).toBe(true);
+  expect(recentPage(pages, { ...owner(14), id: "someone-else" }, "t13")).toBeUndefined();
+  expect(recentPage(pages, { ...owner(14), tasks: [] }, "t13")).toBeUndefined();
+  expect(recentPage(pages, { ...owner(14), tasks: [{ ...tasks[13]!, updatedAt: 99 }] }, "t13")).toBeUndefined();
+  expect(recentPage(pages.map(p => ({ ...p, at: Date.now() - 121_000 })), owner(14), "t13")).toBeUndefined();
 });

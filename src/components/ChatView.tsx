@@ -651,7 +651,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     threadId: bot.threadId,
     messages: chatMessages,
     pinOn: [bot.busy, composerDock.pad],
-    hasMore: bot.hasMore, rests: staysInView,
+    hasMore: bot.hasMore, fillShortPage: !bot.switchingTo, rests: staysInView,
   });
 
   const lastBotTextId = useMemo(

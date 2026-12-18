@@ -104,6 +104,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   pinOn,
   transcriptShown = true,
   hasMore = false,
+  fillShortPage = false,
   rests,
 }: {
   ownerId: string;
@@ -112,6 +113,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   pinOn: DependencyList;
   transcriptShown?: boolean;
   hasMore?: boolean;
+  fillShortPage?: boolean;
   /** A card work rests on until the person answers it; the newest one stays drawn when the window has left it behind. */
   rests?: (row: T) => boolean;
 }) {
@@ -465,6 +467,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     if (expandingRef.current || drawFromRef.current || laterCount === 0) return;
     expandingRef.current = stepWindow(windowLater);
   };
+  const filledThread = useRef<string | null>(null);
+  useEffect(() => {
+    if (filledThread.current !== transcriptKey) filledThread.current = null;
+    const el = scrollRef.current;
+    if (!fillShortPage || !transcriptShown || !hasMore || olderPending || hiddenCount || drawFrom ||
+        filledThread.current || !el || !el.clientHeight || el.scrollHeight > el.clientHeight) return;
+    filledThread.current = transcriptKey;
+    triggerAutoEarlier();
+  }, [transcriptKey, fillShortPage, transcriptShown, hasMore, olderPending, hiddenCount, drawFrom, triggerAutoEarlier]);
   const latestAutoEarlier = useRef(triggerAutoEarlier);
   latestAutoEarlier.current = triggerAutoEarlier;
 

@@ -1,3 +1,4 @@
+import { rememberThread, SWITCH_TAIL, type RecentThread } from "./recent-threads";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions"; import { claudeSignInWay, type ClaudeSignInWay } from "@/lib/claude-sign-in";
@@ -548,6 +549,7 @@ export interface AppState {
   } | null;
   pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason; sender?: ResolvedSender }>>;
   consumedQueueIds: Record<string, true>;
+  recentThreads?: RecentThread[];
   backgroundThreadEvents: Record<string, Array<Extract<Action, { type: "messageAdded" | "messagePatched" | "threadActive" | "optimisticMessageRemoved" }>>>;
   loadingOlder: Record<string, true>;
   /** Bumped when a transcript is replaced or its branch moves, never on append; stale scrollback pages are dropped. */
@@ -839,6 +841,9 @@ function reduceApp(state: AppState, action: Action): AppState {
   const [newChatState, newChatOnly] = reduceNewChat(state, action); if (newChatOnly) return newChatState; state = newChatState;
   if (action.type === "optimisticMessageRemoved") state = removeForkOptimistic(state, action);
   if (action.type === "messageAdded" || action.type === "messagePatched" || action.type === "threadActive" || action.type === "optimisticMessageRemoved") {
+    if (state.recentThreads?.some(row => row.threadId === action.threadId)) {
+      state = { ...state, recentThreads: state.recentThreads.filter(row => row.threadId !== action.threadId) };
+    }
     const owner = state.bots.find((bot) => bot.switchingTo === action.threadId ||
       ((bot.threadId !== action.threadId || bot.awaitingThreadSnapshot) && bot.tasks?.some((task) => task.threadId === action.threadId)));
     if (owner) {
@@ -875,6 +880,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         computerControl: action.computerControl,
         selectedId,
         hydrated: true as const,
+        recentThreads: undefined,
         backgroundThreadEvents: {},
         loadingOlder: {},
         transcriptGeneration: {},
@@ -1083,7 +1089,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       const selectedId =
         state.selectedId === action.botId ? (bots.find((b) => !b.hidden)?.id ?? bots[0]?.id ?? "") : state.selectedId;
       const { [action.botId]: _deleted, ...deletingBots } = state.deletingBots;
-      return reconcileModelVariantSessions({ ...state, bots, selectedId, deletingBots });
+      return reconcileModelVariantSessions({ ...state, bots, selectedId, deletingBots, recentThreads: state.recentThreads?.filter(row => row.owner !== action.botId) });
     }
     case "botDeletionPending": {
       if (action.on) {
@@ -1105,6 +1111,9 @@ function reduceApp(state: AppState, action: Action): AppState {
           bots: [{ ...action.bot, messages: action.bot.messages ?? [] }, ...state.bots],
         };
         return reconcileSnapshotQueues(added, [action.bot]);
+      }
+      if (state.recentThreads?.length && (action.bot.movedTo || before.yourAccess !== action.bot.yourAccess)) {
+        state = { ...state, recentThreads: state.recentThreads.filter(row => row.owner !== action.bot.id) };
       }
       const kind =
         action.bot.unread && !before?.unread
@@ -1344,7 +1353,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       })));
     }
     case "connected":
-      return { ...state, connected: action.value };
+      return { ...state, connected: action.value, recentThreads: action.value ? state.recentThreads : undefined };
     case "error":
       return {
         ...(action.message && state.selectedId
@@ -1684,11 +1693,13 @@ function reduceApp(state: AppState, action: Action): AppState {
       if (!action.dm) return patchGroupTask(state, action.groupId, action.threadId, { turnTimeoutMinutes: action.minutes ?? undefined });
       return { ...state, groups: state.groups.map((group) => group.id === action.groupId ? { ...group, turnTimeoutMinutes: action.minutes ?? undefined } : group) };
     case "taskSwitched": {
-      const current = state.bots.find((bot) => bot.id === action.bot.id)?.tasks?.find((task) => task.threadId === action.bot.threadId);
+      const previous = state.bots.find((bot) => bot.id === action.bot.id);
+      const current = previous?.tasks?.find((task) => task.threadId === action.bot.threadId);
+      const recentThreads = rememberThread(state.recentThreads, previous, action.bot);
       const installed = updateBot(bumpTranscriptGeneration(state, action.bot.threadId), action.bot.id, (bot) => switchedBot(bot, action.bot));
       let switched = replaySwitchEvents(installed, action.bot, state.backgroundThreadEvents[action.bot.threadId] ?? [], reducer);
       const { [action.bot.threadId]: _settled, ...backgroundThreadEvents } = switched.backgroundThreadEvents;
-      switched = { ...switched, backgroundThreadEvents };
+      switched = { ...switched, backgroundThreadEvents, recentThreads };
       const opened = switched.bots.find((bot) => bot.id === action.bot.id);
       if (opened && opened.id === switched.selectedId) {
         switched = { ...switched, unreadDivider: openedUnreadDivider(switched, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore) };
@@ -2668,7 +2679,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const ready = action.type === "newTask" ? botPatchQueue.flush(action.botId) : Promise.resolve();
           void ready.then(() => api<{ bot: Bot; tasksPartial?: true }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (action.auto ? "?seen=0" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${action.auto ? "&seen=0" : ""}`}`, {
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (action.auto ? "?seen=0" : "") : `?messages=${action.focusWait ? SWITCH_MESSAGE_COUNT : SWITCH_TAIL}${action.auto ? "&seen=0" : ""}`}`, {
               method: "POST",
               headers: taskAtStart ? { "content-type": "application/json", prefer: "omb-tasks=selected" } : undefined,
               body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}),
