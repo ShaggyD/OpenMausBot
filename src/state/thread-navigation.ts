@@ -103,7 +103,7 @@ export function openBotRow(
 }
 
 export function openTaskRow(dispatch: (action: Action) => void, bot: BotRow, threadId: string) {
-  openBotThreadFocused(dispatch, bot, threadId, false, threadId !== bot.threadId);
+  openBotThreadFocused(dispatch, bot, threadId, false, threadId !== bot.threadId || bot.switchingTo !== undefined);
 }
 
 function openBotThreadFocused(dispatch: (action: Action) => void, bot: BotRow, threadId: string, threadsShown: boolean, switchTask: boolean) {
