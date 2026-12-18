@@ -12071,6 +12071,10 @@ const taskRoutes = createTaskRoutes({
   supportsApprovalMode,
   threadBusy, broadcast, notificationListed, newThreadStart: ownThreads.startsOn, prepared: { threads: preparedThreads, allowed: prestartAllowed },
   publicBot,
+  allowPartialTasks: (auth) => {
+    const viewer = viewerFor(auth);
+    return viewer.kind === "all" && !visibleTo(viewer).filtersThreads;
+  },
   wireBot,
   wireTask,
   pageSize,
