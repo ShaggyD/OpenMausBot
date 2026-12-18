@@ -69,3 +69,23 @@ it("commits an app permission to the bot and thread together, or neither when sa
   expect(reloaded.taskByThread(id, threadId)?.alwaysAllow).toContain(allowKey);
   expect(live.alwaysAllow).toContain(allowKey);
 });
+
+it("acknowledges automatic reads without serializing the bot, keeping full replies by default", async () => {
+  const bot = { id: "b", threadId: "t" };
+  const wireBot = vi.fn(() => bot);
+  const threadRead = vi.fn();
+  const handler = createBotSettingsRoutes({
+    store: { bot: () => bot, taskByThread: () => ({ unread: false }) },
+    requestedTaskBot: () => bot, wireBot, threadRead, personHeldUnread: () => false,
+    readCursor: () => ({}), notificationListed: () => () => false,
+  } as unknown as BotSettingsRouteDeps);
+  const read = (prefer?: string) => handler({
+    path: "/api/bots/b/read", method: "POST", req: { headers: { prefer } }, res: {},
+    auth: { kind: "loopback" }, readBody: async () => ({ threadId: "t", reason: "seen" }),
+    json: (_res: unknown, status: number, body: unknown) => ({ status, body }),
+  } as unknown as RouteContext);
+  expect(await read("return=minimal")).toEqual({ status: 200, body: { ok: true } });
+  expect(threadRead).toHaveBeenCalledWith(expect.anything(), "t");
+  expect(wireBot).not.toHaveBeenCalled();
+  expect(await read()).toEqual({ status: 200, body: { bot } });
+});
