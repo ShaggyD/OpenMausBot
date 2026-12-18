@@ -2666,16 +2666,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const selectedAtStart = selectionRevision.current;
           const taskAtStart = action.type === "switchTask" ? cur.bots.find((bot) => bot.id === action.botId)?.tasks?.find((task) => task.threadId === action.threadId) : undefined;
           const ready = action.type === "newTask" ? botPatchQueue.flush(action.botId) : Promise.resolve();
-          void ready.then(() => api<{ bot: Bot }>(action.type === "newTask"
+          void ready.then(() => api<{ bot: Bot; tasksPartial?: true }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (action.auto ? "?seen=0" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${action.auto ? "&seen=0" : ""}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (action.auto ? "?seen=0" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${action.auto ? "&seen=0" : ""}`}`, {
+              method: "POST",
+              headers: taskAtStart ? { "content-type": "application/json", prefer: "omb-tasks=selected" } : undefined,
+              body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}),
+            }))
             .then((r) => {
               if (action.type === "newTask") { settle(null); action.onCreated?.(); }
               if (navigation.get(action.botId) !== revision) return;
               if (!r?.bot) { if (action.type === "switchTask") rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId }); return; }
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
-              dispatch({ type: "taskSwitched", bot: r.bot, taskAtStart });
+              const bot = r.bot;
+              if (r.tasksPartial) {
+                const known = store.getState().bots.find((item) => item.id === bot.id);
+                bot.tasks = wholeBotFrame(known, bot).tasks;
+              }
+              dispatch({ type: "taskSwitched", bot, taskAtStart });
               if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
               else if (action.type === "switchTask" && action.focusWait && selectionRevision.current === selectedAtStart)
                 focusSwitchedWait(rawDispatch, store.getState(), action.botId, action.threadId, action.whole ? undefined : dispatch);

@@ -44,6 +44,7 @@ function Probe() {
 let root: Root;
 let container: HTMLDivElement;
 let snapshot: ReturnType<typeof deferred>;
+let switchPreference: string | null;
 let switchResponse: ReturnType<typeof deferred> | undefined;
 let newTaskResponse: ReturnType<typeof deferred> | undefined;
 let snapshots: number;
@@ -69,6 +70,7 @@ beforeEach(async () => {
   snapshots = 0;
   sends = [];
   snapshot = deferred();
+  switchPreference = null;
   switchResponse = undefined;
   newTaskResponse = undefined;
   localStorage.clear();
@@ -79,6 +81,7 @@ beforeEach(async () => {
       return snapshots === 1 ? json({ bots: [bot("a")], groups: [room("a")] }) : snapshot.promise;
     }
     const task = path.match(/^\/api\/bots\/bot\/tasks\/([ab])/);
+    if (task) switchPreference = new Headers(init?.headers).get("prefer");
     if (task) return switchResponse?.promise ?? json({ bot: bot(task[1]!, `fresh-${task[1]}`) });
     if (path === "/api/bots/bot/tasks" || path === "/api/groups/room/tasks") return newTaskResponse?.promise ?? json({});
     if (path.startsWith("/api/groups/room/tasks/room-b")) return json({ group: room("b", "fresh-room-b") });
@@ -189,4 +192,15 @@ describe("navigation while a reconnect snapshot is in flight", () => {
     expect(shown().messages.map(message => message.id)).toEqual(["snapshot"]);
     expect(state.groups[0]?.messages.map(message => message.id)).toEqual(["fresh-room-b"]);
   });
+});
+
+it("merges a selected-task reply without losing sibling conversations", async () => {
+  switchResponse = deferred();
+  const pending = switchBot("b");
+  const selected = bot("b", "fresh-b");
+  selected.tasks = selected.tasks?.filter(task => task.threadId === "b");
+  switchResponse.resolve(json({ bot: selected, tasksPartial: true }));
+  await pending;
+  expect(switchPreference).toBe("omb-tasks=selected");
+  expect(shown().tasks?.map(task => task.threadId)).toEqual(["a", "b"]);
 });
