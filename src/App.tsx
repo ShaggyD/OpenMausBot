@@ -113,13 +113,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const store = useStoreRef();
   const dispatch = store.dispatch;
   const {
-    config, bots, groups, notifications, forkPanel, hydrated, connected, cloudAdd,
+    config, bots, groups, notifications, forkPanel, hydrated, connected, cloudAdd, recentThreads,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, skillsFocusBotId,
   } = useStoreSelector((s) => ({
     config: s.config,
     bots: s.bots,
+    recentThreads: s.recentThreads,
     groups: s.groups,
     notifications: s.notifications,
     forkPanel: s.forkPanel,
@@ -227,7 +228,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const bot = group ? undefined : (bots.find((b) => b.id === selectedId) ?? bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
   // A switch to a conversation still being read keeps the chat on screen until it lands (hooks/use-switch-hold).
-  const drawnChat = usePrefetchedSwitch(chatBot);
+  const drawnChat = usePrefetchedSwitch(chatBot, recentThreads);
   useReadAhead(store.state);
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,

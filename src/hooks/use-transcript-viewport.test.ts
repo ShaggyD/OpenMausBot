@@ -235,6 +235,17 @@ const press = (key: string, target: unknown = {}) => {
 };
 
 describe("transcript viewport", () => {
+  it("fills a short switch page once, without looping after a failed request", () => {
+    const view = mount({ messages: rows(1), hasMore: true, fillShortPage: true });
+    view.rerender({ messages: rows(2) });
+    expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);
+    view.rerender({ threadId: "long", messages: rows(40) });
+    expect(dispatched).toEqual([
+      { type: "loadOlderMessages", threadId: "thread" },
+      expect.objectContaining({ type: "trimHeldMessages", threadId: "thread" }),
+    ]);
+  });
+
   it("follows new rows to the bottom until the reader scrolls up", () => {
     const view = mount({ messages: rows(10) });
     expect(view.current.following).toBe(true);
