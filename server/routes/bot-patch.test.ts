@@ -996,3 +996,20 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
     expect(store.bot(bot.id)?.approvalMode).not.toBe("full");
   });
 });
+
+it("stores workspace guidance only on the chosen bot without changing its computer or permissions", async () => {
+  const { store, bot, patch } = fixture();
+  const other = store.createBot({ name: "Other" });
+  const { computer, approvalMode, toolScope } = bot;
+  expect(bot.workspaceGuidance).toBeUndefined();
+  expect((await patch(bot.id, { workspaceGuidance: "true" })).status).toBe(400);
+  expect((await patch(bot.id, { workspaceGuidance: true }, { headers: { "x-openmausbot-companion": "1" } })).status).toBe(403);
+  expect((await patch(bot.id, { workspaceGuidance: true })).status).toBe(200);
+  expect(store.bot(bot.id)?.workspaceGuidance).toBe(true);
+  expect(store.bot(other.id)?.workspaceGuidance).toBeUndefined();
+  expect(store.bot(bot.id)?.computer).toBe(computer);
+  expect(store.bot(bot.id)?.approvalMode).toBe(approvalMode);
+  expect(store.bot(bot.id)?.toolScope).toEqual(toolScope);
+  expect((await patch(bot.id, { workspaceGuidance: false })).status).toBe(200);
+  expect(store.bot(bot.id)?.workspaceGuidance).toBe(false);
+});

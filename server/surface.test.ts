@@ -703,3 +703,19 @@ describe("a thread's own computer", () => {
     expect(plan.note).toMatch(/No computer is mounted instead/);
   });
 });
+
+it("prefers already authorized workspace tools only when opted in, without granting computer access", () => {
+  const mounted = { computer: null, browser: true };
+  const own = { bot: "Ada", platform: "darwin", desktopApp: false } as const;
+  const enabled = { ...own, workspaceGuidance: true };
+  const phrase = "use the authorized workspace tools without switching computers";
+  const original = surfacePrompt(mounted, { thisComputer: own });
+  expect(original).not.toContain(phrase);
+  expect(surfacePrompt(mounted, { thisComputer: { ...own, workspaceGuidance: false } })).toBe(original);
+  const text = surfacePrompt(mounted, { thisComputer: enabled });
+  expect(text).toContain(phrase);
+  expect(text).toContain("A path such as /Users/… alone does not require a switch or grant access");
+  expect(text).toContain("For files requiring direct computer access");
+  expect(surfacePrompt(mounted, { thisComputer: enabled, cloudHome: true })).not.toContain(phrase);
+  expect(surfacePrompt({ computer: "local", browser: false }, { thisComputer: enabled })).not.toContain(phrase);
+});
