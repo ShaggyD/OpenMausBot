@@ -8,9 +8,16 @@ import { roomFeedShows } from "@/lib/room-feed";
  * opened it again, which ends that mark. */
 export type ReadReason = "seen" | "open";
 type SendRead = (path: string, threadId: string, updatedAt: number, reason: ReadReason) => void;
-const sendRead: SendRead = (path, threadId, _updatedAt, reason) => {
-  void serverFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, reason }) }).catch(() => {});
-};
+export async function postRead(path: string, threadId: string | undefined, reason: ReadReason): Promise<void> {
+  try {
+    const response = await serverFetch(path, {
+      method: "POST", headers: { "content-type": "application/json", prefer: "return=minimal" },
+      body: JSON.stringify({ threadId, reason }),
+    });
+    await response.body?.cancel();
+  } catch {}
+}
+const sendRead: SendRead = (path, threadId, _updatedAt, reason) => { void postRead(path, threadId, reason); };
 
 /** Conversations the person marked unread in this page while looking at them, with their newest message then (unknown
  * until the server next announces them), until the server's own mark (`heldUnread`) reaches the page. */

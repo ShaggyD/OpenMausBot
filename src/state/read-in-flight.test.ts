@@ -31,7 +31,7 @@ const answers: Record<string, unknown> = {
   "/api/routines": { routines: [], runs: [] },
   "/api/webhooks": { webhooks: [], attempts: [] },
 };
-const reads: Array<{ body: unknown; answer: () => void; fail: () => void }> = [];
+const reads: Array<{ prefer: string | null; cancel: () => void; body: unknown; answer: () => void; fail: () => void }> = [];
 
 const { StoreProvider, useStore } = await import("./store");
 
@@ -63,7 +63,12 @@ beforeAll(async () => {
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     if (path === "/api/bots/bot/read") {
       return new Promise<Response>((resolve, reject) => {
-        reads.push({ body: JSON.parse(String(init?.body)), answer: () => resolve(new Response("{}")), fail: () => reject(new Error("offline")) });
+        const cancel = vi.fn();
+        const response = new Response(new ReadableStream({ cancel }));
+        reads.push({
+          cancel, prefer: new Headers(init?.headers).get("prefer"), body: JSON.parse(String(init?.body)),
+          answer: () => resolve(response), fail: () => reject(new Error("offline")),
+        });
       });
     }
     return path.startsWith("/api/bots?") ? json({ bots: [bot], groups: [] }) : json(answers[path.replace(/\?since=[^&]*$/, "")] ?? { ok: true });
@@ -100,6 +105,8 @@ describe("marking the shown chat read while a read is in flight", () => {
 
     reads[0]!.answer();
     await settle();
+    expect(reads[0]!.prefer).toBe("return=minimal");
+    expect(reads[0]!.cancel).toHaveBeenCalledOnce();
     expect(reads.map((read) => read.body)).toEqual([{ threadId: "thread", reason: "seen" }, { threadId: "thread", reason: "seen" }]);
 
     reads[1]!.answer();
