@@ -384,6 +384,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   browser?: boolean;
   /** Record a screenshot and a short note of each browser action, kept with the conversation. Off unless true. */
   recordBrowserSteps?: boolean;
+  /** Prefer tools already authorized in the coding workspace before suggesting a computer switch. Off unless true. */
+  workspaceGuidance?: boolean;
   /** Capture facts from finished chats into memory and About me, and tidy nightly. On unless false. */
   memoryUpkeep?: boolean;
   /** When false, capture and the dream add nothing to About me; the bot's own notes are kept and tidied as before. On unless false. */

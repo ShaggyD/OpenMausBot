@@ -329,6 +329,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   outbound?: { policy: "ask" | "allow" };
   fallback?: ModelSelection[];
   browser?: boolean;
+  workspaceGuidance?: boolean;
   recordBrowserSteps?: boolean;
   memoryUpkeep?: boolean; memoryLearnAboutMe?: boolean;
   cacheKeepWarm?: boolean | null; maxThreads?: number | null;

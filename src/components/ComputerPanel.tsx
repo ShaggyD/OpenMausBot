@@ -2,6 +2,7 @@ import { createAdaptiveScheduler } from "@/lib/adaptive-poll";
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { viewerTargetId } from "../../shared/desktop-viewer";
+import { WorkspaceGuidanceSwitch } from "./WorkspaceGuidanceSwitch";
 import { Switch } from "./SettingsPrimitives";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -1662,6 +1663,7 @@ export function ComputerPanel({
               {t(worksOnHintKey(state.config, capabilities))}
             </p>
           <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
+          <WorkspaceGuidanceSwitch bot={profileBot} />
           {livePin && (
             <p className="mt-2 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
               {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
@@ -1718,6 +1720,7 @@ export function ComputerPanel({
               {worksOnView.line}
               {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
             </div>
+            <WorkspaceGuidanceSwitch bot={profileBot} />
             {heldPin && (
               <div className="mt-2 flex items-center gap-2">
                 <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">

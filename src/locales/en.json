@@ -6764,6 +6764,8 @@
   "computer.files.empty": "Files {name} makes or changes in this chat will show up here.",
   "computer.files.notShared": "Not shared",
   "computer.files.notSharedHint": "Ask the bot to share a file link in this chat to save a copy.",
+  "computer.workspaceGuidance": "Prefer authorized workspace tools",
+  "computer.workspaceGuidanceHint": "Use tools already available in the coding workspace before asking to switch computers. Applies to this bot's next turns. Does not grant file or screen access.",
   "computer.simple.whereWorks": "Where {name} works",
   "computer.simple.usingNow": "Right now: {place}",
   "computer.simple.dest.thisMac": "This Mac",

@@ -44,6 +44,7 @@ export type BotUpdatePatch = Partial<
     | "chiefOfStaff"
     | "composio"
     | "browser"
+    | "workspaceGuidance"
     | "browserProfile"
     | "memoryUpkeep"
     | "memoryLearnAboutMe"

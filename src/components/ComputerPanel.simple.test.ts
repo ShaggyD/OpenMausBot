@@ -767,3 +767,16 @@ describe("the real panel carries the lend switch (LendComputerSwitch.dom.test.ts
     expect(onAuto[0]!.props.appNeeded).toBe(false);
   });
 });
+
+it.each([false, true])("offers workspace guidance only to host admins, advanced=%s", advanced => {
+  fixture.advanced = advanced;
+  fixture.ownerOrAdmin = true;
+  const title = "Prefer authorized workspace tools";
+  expect(render(makeBot()).html).toContain(title);
+  expect(render(makeBot({ workspaceGuidance: true })).html).toMatch(/aria-checked="true"[^>]*aria-label="Prefer authorized workspace tools"|aria-label="Prefer authorized workspace tools"[^>]*aria-checked="true"/);
+  fixture.ownerOrAdmin = false;
+  expect(render(makeBot()).html).not.toContain(title);
+  fixture.ownerOrAdmin = true;
+  fixture.config = { cloudHome: true };
+  expect(render(makeBot()).html).not.toContain(title);
+});

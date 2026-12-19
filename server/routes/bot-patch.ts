@@ -489,6 +489,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         patch.browser = body.browser;
       }
+      if (body.workspaceGuidance !== undefined) {
+        if (!ownerOrAdmin(auth) || pairedDevice) return json(res, 403, { error: "Only a workspace admin can change workspace guidance." });
+        if (typeof body.workspaceGuidance !== "boolean") return json(res, 400, { error: "workspaceGuidance must be true or false" });
+        patch.workspaceGuidance = body.workspaceGuidance;
+      }
       if (body.recordBrowserSteps !== undefined) {
         if (typeof body.recordBrowserSteps !== "boolean") return json(res, 400, { error: "recordBrowserSteps must be true or false" });
         patch.recordBrowserSteps = body.recordBrowserSteps;

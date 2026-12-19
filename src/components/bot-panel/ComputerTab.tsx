@@ -10,6 +10,7 @@ import { placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
 import { placeOfBot } from "@/lib/place-models";
 import { ownServerName } from "@/lib/places-together";
 import type { Bot } from "@/state/store";
+import { WorkspaceGuidanceSwitch } from "../WorkspaceGuidanceSwitch";
 import { BotAvatar } from "../Avatar";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
@@ -117,6 +118,7 @@ export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
             />
           ))}
         </div>
+        <WorkspaceGuidanceSwitch bot={bot} />
       </Card>
       <CloudPreference bot={bot} patch={patch} />
       {usingNow && <p data-panel-using-now className="mx-1 text-[13px] text-ink-secondary">{t("computer.simple.usingNow", { place: usingNow })}</p>}
